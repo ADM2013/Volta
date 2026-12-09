@@ -1,0 +1,20 @@
+{
+  "name": "volta",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PWA que transforma um treino em texto numa sessão guiada com cronômetro, descansos e voltas.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "dev": "node scripts/serve.mjs",
+    "build": "node scripts/stamp-sw.mjs",
+    "test": "node --test tests/unit/*.test.js",
+    "test:e2e": "node --test --test-concurrency=1 tests/e2e/*.test.mjs",
+    "test:all": "npm run build && npm test && npm run test:e2e"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  }
+}
