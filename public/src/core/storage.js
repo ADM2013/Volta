@@ -12,6 +12,7 @@ export const APP_DEFAULTS = {
   theme: 'dark', // dark | light | system
   sound: true,
   countdownBeeps: true,
+  demos: true,
   vibration: true,
   notifications: false,
   keepAwake: true,

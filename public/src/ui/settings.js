@@ -47,7 +47,8 @@ export function render(app) {
       <section class="panel" aria-labelledby="sound-h">
         <h2 id="sound-h" class="panel-title">Durante o treino</h2>
         ${toggle('sound', 'Sinal sonoro', 'Toque discreto ao fim de cada exercício e descanso.', s.sound)}
-        ${toggle('countdownBeeps', 'Contagem 3, 2, 1', 'Bipes curtos nos últimos segundos.', s.countdownBeeps, !s.sound)}
+        ${toggle('countdownBeeps', 'Contagem 3, 2, 1', 'Sons nos 3 últimos segundos de cada exercício cronometrado (descansos ficam em silêncio).', s.countdownBeeps, !s.sound)}
+        ${toggle('demos', 'Demonstração dos exercícios', 'Animação da execução correta, quando o exercício é reconhecido.', s.demos)}
         ${toggle('vibration', 'Vibrar', 'Em celulares que permitem vibração.', s.vibration)}
         ${toggle('keepAwake', 'Manter a tela ligada', 'Recomendado: evita que o Android pause o app com a tela apagada.', s.keepAwake)}
         <button class="btn btn-secondary btn-small" data-action="test-sound">Testar som</button>

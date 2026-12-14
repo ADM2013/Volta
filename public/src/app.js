@@ -153,14 +153,17 @@ function loop() {
 function countdownBeep(now) {
   const s = app.session;
   if (!s || s.status !== 'running' || !app.settings.sound || !app.settings.countdownBeeps) return;
+  const step = currentStep(s);
+  // Só exercícios cronometrados: descansos e trocas de lado não fazem contagem.
+  if (!step || step.type !== 'work' || step.mode !== 'time' || !(step.duration >= 5)) return;
   const rem = remainingMs(s, now);
   if (rem == null || rem <= 0 || rem > 3000) return;
-  const step = currentStep(s);
-  if (step.duration < 6) return;
-  const key = `${s.index}:${Math.ceil(rem / 1000)}`;
+  const n = Math.ceil(rem / 1000);
+  const key = `${s.index}:${n}`;
   if (key !== lastBeepKey) {
     lastBeepKey = key;
-    sounds.tick();
+    sounds.countdown(n);
+    if (app.settings.vibration) vibrate(25);
   }
 }
 

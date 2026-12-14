@@ -1,6 +1,6 @@
 // Service worker do Volta: guarda todos os arquivos do app para uso offline.
 // Ao publicar uma nova versão, altere VERSION (o script scripts/stamp-sw.mjs faz isso automaticamente).
-const VERSION = 'volta-1b70cbdda7';
+const VERSION = 'volta-11d0788a06';
 const ASSETS = [
   './',
   './fonts/archivo-var.woff2',
@@ -15,6 +15,8 @@ const ASSETS = [
   './manifest.webmanifest',
   './src/app.js',
   './src/core/engine.js',
+  './src/core/figure.js',
+  './src/core/moves.js',
   './src/core/parser.js',
   './src/core/plan.js',
   './src/core/sample.js',
@@ -22,6 +24,7 @@ const ASSETS = [
   './src/core/storage.js',
   './src/core/text.js',
   './src/theme-boot.js',
+  './src/ui/demo.js',
   './src/ui/dom.js',
   './src/ui/done.js',
   './src/ui/feedback.js',

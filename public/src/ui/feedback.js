@@ -15,11 +15,11 @@ export function unlockAudio() {
   }
 }
 
-function tone(freq, start, dur, volume = 0.16) {
+function tone(freq, start, dur, volume = 0.16, type = 'sine') {
   if (!ctx) return;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
-  osc.type = 'sine';
+  osc.type = type;
   osc.frequency.value = freq;
   const t = ctx.currentTime + start;
   gain.gain.setValueAtTime(0.0001, t);
@@ -30,10 +30,20 @@ function tone(freq, start, dur, volume = 0.16) {
   osc.stop(t + dur + 0.02);
 }
 
+// Contagem dos 3 últimos segundos de um exercício: tom sobe a cada segundo (3, 2, 1) e o "1" é mais longo.
+const COUNTDOWN = { 3: 740, 2: 880, 1: 1046 };
+
 export const sounds = {
-  /** contagem 3-2-1 */
+  /** bipe curto (troca de lado) */
   tick() {
     tone(660, 0, 0.09, 0.08);
+  },
+  /** contagem regressiva do exercício: n = 3, 2 ou 1 */
+  countdown(n) {
+    const f = COUNTDOWN[n];
+    if (!f) return;
+    tone(f, 0, n === 1 ? 0.2 : 0.12, 0.15, 'triangle');
+    tone(f * 2, 0, 0.05, 0.05);
   },
   /** fim de exercício */
   done() {

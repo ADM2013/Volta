@@ -5,6 +5,8 @@ import { currentStep, remainingMs, stepProgress, togglePause, skip, back, comple
 import { nextWorkStep } from '../core/plan.js';
 import { formatClock, formatDuration } from '../core/text.js';
 import { keepAwake, unlockAudio } from './feedback.js';
+import { findMove } from '../core/moves.js';
+import { createDemo } from './demo.js';
 
 export const nav = false;
 
@@ -15,10 +17,16 @@ let lastKey = '';
 let lastTime = '';
 let keyHandler = null;
 let flashTimer = null;
+let demo = null;
+let demoKey = '';
+let demoUserPaused = false;
+
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export function render(app) {
   lastKey = '';
   lastTime = '';
+  clearDemo();
   return html`
     <main class="screen run" id="run" data-phase="work" data-mode="time" data-status="running">
       <header class="run-top">
@@ -35,6 +43,11 @@ export function render(app) {
         <p id="r-kicker" class="kicker"></p>
         <h1 id="r-name" class="run-name"></h1>
         <p id="r-side" class="run-side"></p>
+        <figure id="r-demo" class="demo" hidden>
+          <div class="demo-art" id="r-demo-art"></div>
+          <button class="demo-toggle" id="r-demo-toggle" data-action="demoToggle" aria-label="Pausar demonstração">${icon('pause', 18)}</button>
+          <figcaption id="r-demo-cue" class="demo-cue"></figcaption>
+        </figure>
         <div class="dial">
           <svg viewBox="0 0 320 320" aria-hidden="true" focusable="false">
             <circle class="track" cx="160" cy="160" r="${R}"/>
@@ -87,6 +100,7 @@ export function mount(root, app) {
 
 export function unmount() {
   keepAwake(false);
+  clearDemo();
   if (keyHandler) document.removeEventListener('keydown', keyHandler);
   keyHandler = null;
 }
@@ -173,6 +187,8 @@ export function update(app, now, force = false) {
     document.getElementById('r-done').hidden = !repsWork;
     document.getElementById('r-add').hidden = step.type !== 'rest';
 
+    syncDemo(app, step, el);
+
     // Anúncio para leitores de tela
     const sr = step.type === 'work' ? `${step.name}. ${step.label}${step.side ? `. ${step.side}` : ''}` : step.type === 'rest' ? `Hora de descansar. ${formatDuration(step.duration)}. A seguir: ${nextWork?.name || 'fim do treino'}` : 'Troque de lado';
     set('r-sr', paused ? `Pausado. ${sr}` : sr);
@@ -189,7 +205,13 @@ export function update(app, now, force = false) {
       set('r-unit', s.status === 'paused' ? 'Pausado' : step.type === 'rest' ? 'para voltar' : 'restantes');
     }
     arc.style.strokeDashoffset = String((C * stepProgress(s, now)).toFixed(2));
+    const final = step.type === 'work' && s.status === 'running' && rem > 0 && rem <= 3000 ? String(Math.ceil(rem / 1000)) : '';
+    if ((el.dataset.final || '') !== final) {
+      if (final) el.dataset.final = final;
+      else delete el.dataset.final;
+    }
   } else {
+    if (el.dataset.final) delete el.dataset.final;
     const label = step.reps == null ? 'Livre' : String(step.reps);
     if (label !== lastTime || force) {
       lastTime = label;
@@ -199,6 +221,49 @@ export function update(app, now, force = false) {
     arc.style.strokeDashoffset = '0';
   }
   if (s.status === 'paused') set('r-unit', 'Pausado');
+}
+
+function clearDemo() {
+  delete document.getElementById('r-demo')?.dataset.move;
+  demo?.destroy();
+  demo = null;
+  demoKey = '';
+}
+
+function setDemoToggle(paused) {
+  const btn = document.getElementById('r-demo-toggle');
+  if (!btn) return;
+  btn.innerHTML = icon(paused ? 'play' : 'pause', 18).__html;
+  btn.setAttribute('aria-label', paused ? 'Ver o movimento' : 'Pausar demonstração');
+  btn.title = btn.getAttribute('aria-label');
+}
+
+/** Mostra (ou esconde) a animação da execução correta do exercício atual. */
+function syncDemo(app, step, runEl) {
+  const wrap = document.getElementById('r-demo');
+  if (!wrap) return;
+  const move = step.type === 'work' && app.settings.demos !== false ? findMove(step.name) : null;
+  const mirror = !!move && step.side === 'Segundo lado';
+  const key = move ? `${move.id}${mirror ? ':m' : ''}` : '';
+  if (key !== demoKey) {
+    clearDemo();
+    demoKey = key;
+    if (move) {
+      demoUserPaused = reducedMotion();
+      demo = createDemo(move, { mirror, label: step.name, reduced: demoUserPaused });
+      document.getElementById('r-demo-art').replaceChildren(demo.svg);
+      document.getElementById('r-demo-cue').textContent = move.cue;
+      wrap.dataset.move = move.id;
+    }
+  }
+  wrap.hidden = !demo;
+  if (demo) runEl.dataset.demo = '';
+  else delete runEl.dataset.demo;
+  if (demo) {
+    const paused = demoUserPaused || app.session?.status === 'paused';
+    demo.setPaused(paused);
+    setDemoToggle(demoUserPaused);
+  }
 }
 
 /** Mensagem curta de conclusão ("Exercício concluído"). */
@@ -214,6 +279,12 @@ export function flash(message) {
 }
 
 export const actions = {
+  demoToggle(app) {
+    if (!demo) return;
+    demoUserPaused = !demoUserPaused;
+    demo.setPaused(demoUserPaused || app.session?.status === 'paused');
+    setDemoToggle(demoUserPaused);
+  },
   toggle(app) {
     unlockAudio();
     app.act(togglePause);

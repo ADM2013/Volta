@@ -254,6 +254,89 @@ describe('execução do treino', () => {
   });
 });
 
+describe('sons e demonstrações', () => {
+  test('contagem sonora só nos 3 últimos segundos dos exercícios (descanso fica em silêncio)', async () => {
+    const { ctx, page } = await newPage({ clock: true });
+    await page.addInitScript(() => {
+      window.__tones = [];
+      const start = OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start = function (...args) {
+        window.__tones.push({ f: Math.round(this.frequency.value), type: this.type, at: Date.now() });
+        return start.apply(this, args);
+      };
+    });
+    await interpret(page, 'Prancha — 10 segundos\nAgachamento — 10 segundos');
+    await page.click('[data-action="start"]');
+    await page.waitForSelector('.run');
+    const countdown = () => page.evaluate(() => window.__tones.filter((t) => t.type === 'triangle').map((t) => t.f));
+    await page.clock.runFor(6_000);
+    assert.deepEqual(await countdown(), []);
+    await page.clock.runFor(2_600);
+    assert.equal(await page.locator('#run').getAttribute('data-final'), '2');
+    await page.clock.runFor(2_000);
+    assert.deepEqual(await countdown(), [740, 880, 1046]);
+    assert.equal(await page.locator('#run').getAttribute('data-phase'), 'rest');
+    assert.equal(await page.locator('#run').getAttribute('data-final'), null);
+    await page.clock.runFor(30_500); // descanso inteiro, incluindo os 3 últimos segundos
+    assert.equal(await page.locator('#r-name').textContent(), 'Agachamento');
+    assert.deepEqual(await countdown(), [740, 880, 1046], 'o descanso não toca a contagem');
+    await page.clock.runFor(10_500);
+    assert.deepEqual(await countdown(), [740, 880, 1046, 740, 880, 1046]);
+    assert.deepEqual(page.errors, []);
+    await ctx.close();
+  });
+
+  test('cada exercício reconhecido mostra a sua animação; desconhecido não mostra nada', async () => {
+    const { ctx, page } = await newPage();
+    await interpret(page, 'Prancha lateral — 20 segundos por lado\nSupino reto — 12 repetições');
+    await page.click('[data-action="start"]');
+    await page.waitForSelector('.run');
+    const demo = page.locator('#r-demo');
+    assert.equal(await demo.isVisible(), true);
+    assert.equal(await demo.getAttribute('data-move'), 'prancha-lateral');
+    assert.match(await page.locator('#r-demo-cue').textContent(), /quadril alto/i);
+    assert.match(await page.locator('#r-demo svg.fig').getAttribute('aria-label'), /Prancha lateral/);
+    assert.equal(await page.locator('#r-demo svg.fig > g').first().getAttribute('transform'), null);
+    // a animação está rodando
+    const limb = page.locator('#r-demo polyline').last();
+    const p1 = await limb.getAttribute('points');
+    await page.waitForTimeout(400);
+    assert.notEqual(await limb.getAttribute('points'), p1);
+    // pausar a demonstração
+    await page.click('#r-demo-toggle');
+    assert.equal(await page.locator('#r-demo-toggle').getAttribute('aria-label'), 'Ver o movimento');
+    const p2 = await limb.getAttribute('points');
+    await page.waitForTimeout(300);
+    assert.equal(await limb.getAttribute('points'), p2);
+    await page.click('#r-demo-toggle');
+    // troca de lado: sem animação; segundo lado: espelhada
+    await page.click('#r-skip');
+    assert.equal(await page.locator('#r-name').textContent(), 'Troque de lado');
+    assert.equal(await demo.isHidden(), true);
+    await page.click('#r-skip');
+    assert.equal(await page.locator('#r-side').textContent(), 'Segundo lado');
+    assert.match(await page.locator('#r-demo svg.fig > g').first().getAttribute('transform'), /scale\(-1 1\)/);
+    // exercício sem animação confiável
+    for (let i = 0; i < 3 && (await page.locator('#r-name').textContent()) !== 'Supino reto'; i++) await page.click('#r-skip');
+    assert.equal(await page.locator('#r-name').textContent(), 'Supino reto');
+    assert.equal(await demo.isHidden(), true);
+    assert.equal(await page.locator('#run').getAttribute('data-demo'), null);
+    assert.deepEqual(page.errors, []);
+    await ctx.close();
+  });
+
+  test('demonstrações podem ser desligadas nos ajustes', async () => {
+    const { ctx, page } = await newPage();
+    await page.goto(URL_ + '#/settings');
+    await page.click('input[name="demos"]');
+    await interpret(page, 'Agachamento — 30 segundos');
+    await page.click('[data-action="start"]');
+    await page.waitForSelector('.run');
+    assert.equal(await page.locator('#r-demo').isHidden(), true);
+    await ctx.close();
+  });
+});
+
 describe('confiabilidade', () => {
   test('recupera o cronômetro depois de fechar o app', async () => {
     const { ctx, page } = await newPage();

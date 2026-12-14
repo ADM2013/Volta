@@ -17,7 +17,8 @@ Cole um treino escrito do jeito que você recebeu (de um professor, de um treina
 
 Durante o treino:
 
-- **Exercício por tempo:** contagem regressiva grande com anel de progresso. Ao chegar a zero, toca um sinal discreto, aparece "Exercício concluído" e o descanso começa sozinho. No fim do descanso, o próximo exercício começa.
+- **Exercício por tempo:** contagem regressiva grande com anel de progresso. Nos **3 últimos segundos de cada exercício** toca uma contagem sonora (3, 2, 1, com o tom subindo) e o número pulsa; descansos e trocas de lado ficam em silêncio. Ao chegar a zero, toca um sinal discreto, aparece "Exercício concluído" e o descanso começa sozinho. No fim do descanso, o próximo exercício começa.
+- **Demonstração do exercício:** cada exercício reconhecido mostra um boneco animado executando o movimento da forma correta, com uma dica curta de execução. São 48 animações, uma diferente para cada exercício (nenhuma é reaproveitada para outro). No segundo lado de exercícios unilaterais, o desenho é espelhado. Se o nome não for reconhecido com segurança (ex.: "Supino reto", "Flexão diamante"), o app não mostra animação, para não ensinar um movimento errado. A animação pausa junto com o treino, tem botão próprio de pausa, começa parada se o sistema pedir menos movimento e pode ser desligada em Ajustes.
 - **Exercício por repetição:** o app mostra o número em destaque e **não inventa duração**. Você toca em **Concluir exercício** e o descanso começa.
 - **Por lado:** "20 segundos por lado" vira dois cronômetros (primeiro e segundo lado) com uma pausa configurável para trocar. "12 (6 por lado)" aparece como "6 por lado".
 - Controles grandes: **Voltar** (exercício anterior), **Pausar/Continuar**, **Pular** (ou **Pular descanso**), **+15 s** no descanso e **Encerrar**.
@@ -84,7 +85,7 @@ Para testar no celular na mesma rede Wi-Fi, use o IP do computador (por exemplo 
 npm test
 ```
 
-Roda 70 testes unitários do interpretador, do plano de etapas, do motor do cronômetro, do armazenamento e das estatísticas (`node:test`, sem dependências).
+Roda 78 testes unitários do interpretador, do plano de etapas, do motor do cronômetro, do armazenamento, das estatísticas e das demonstrações (`node:test`, sem dependências). Os testes das demonstrações garantem que os 19 exercícios do treino de exemplo têm animações diferentes entre si, que nenhuma animação da biblioteca repete outra, que o boneco nunca atravessa o chão e que nomes desconhecidos ficam sem animação.
 
 ```bash
 npm install
@@ -98,7 +99,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Roda 16 testes de ponta a ponta no Chromium, com relógio simulado: interpretação do treino de teste, edição manual, contagem regressiva, descanso automático, repetições sem duração, pausa e retomada, pular e voltar, temporizador único, fim do treino e histórico, recuperação após fechar o app, ausência longa, troca de aba, funcionamento offline e critérios de instalação do Chrome (`Page.getInstallabilityErrors` sem erros).
+Roda 19 testes de ponta a ponta no Chromium, com relógio simulado: interpretação do treino de teste, edição manual, contagem regressiva, contagem sonora só nos exercícios, demonstrações animadas (espelhadas no segundo lado, ausentes para nomes desconhecidos, desligáveis), descanso automático, repetições sem duração, pausa e retomada, pular e voltar, temporizador único, fim do treino e histórico, recuperação após fechar o app, ausência longa, troca de aba, funcionamento offline e critérios de instalação do Chrome (`Page.getInstallabilityErrors` sem erros).
 
 `npm run test:all` atualiza o service worker e roda tudo.
 
@@ -170,7 +171,10 @@ public/                 o que é publicado
       stats.js          frequência semanal, calendário, totais
       text.js           formatação
       sample.js         treino de exemplo
+      figure.js         boneco articulado: poses-chave, interpolação e cinemática inversa
+      moves.js          biblioteca de demonstrações (uma animação e uma dica por exercício)
     ui/                 telas (início, revisão, execução, fim, histórico, ajustes)
+      demo.js           desenha a demonstração animada em SVG, sem arquivos externos
 scripts/
   serve.mjs             servidor estático de desenvolvimento
   stamp-sw.mjs          atualiza o service worker antes de publicar
