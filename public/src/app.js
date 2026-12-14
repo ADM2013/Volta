@@ -1,7 +1,7 @@
 // Ponto de entrada: estado global, roteamento, temporizador único e persistência da sessão.
 
 import { createStorage } from './core/storage.js';
-import { createSession, tick, restore, historyEntry, currentStep, remainingMs, finish as finishSession } from './core/engine.js';
+import { createSession, withLead, tick, restore, historyEntry, currentStep, remainingMs, finish as finishSession } from './core/engine.js';
 import { toast, hideToast, html } from './ui/dom.js';
 import { sounds, vibrate, notify, unlockAudio, keepAwake, clearNotifications } from './ui/feedback.js';
 import * as home from './ui/home.js';
@@ -65,7 +65,7 @@ export const app = {
   startSession(steps, { workoutId, title, meta }) {
     unlockAudio();
     stopTicker();
-    app.session = createSession({ steps, workoutId, title, meta }, Date.now());
+    app.session = createSession({ steps: withLead(steps), workoutId, title, meta }, Date.now());
     persistSession(true);
     claimOwnership();
     startTicker();
@@ -154,8 +154,8 @@ function countdownBeep(now) {
   const s = app.session;
   if (!s || s.status !== 'running' || !app.settings.sound || !app.settings.countdownBeeps) return;
   const step = currentStep(s);
-  // Só exercícios cronometrados: descansos e trocas de lado não fazem contagem.
-  if (!step || step.type !== 'work' || step.mode !== 'time' || !(step.duration >= 5)) return;
+  // Contagem inicial e exercícios cronometrados; descansos e trocas de lado ficam em silêncio.
+  if (!step || !(step.type === 'lead' || (step.type === 'work' && step.mode === 'time' && step.duration >= 5))) return;
   const rem = remainingMs(s, now);
   if (rem == null || rem <= 0 || rem > 3000) return;
   const n = Math.ceil(rem / 1000);
@@ -177,7 +177,7 @@ function handleEvents(events, now) {
   const next = currentStep(app.session);
   if (app.settings.sound) {
     if (step.type === 'work') sounds.done();
-    else if (step.type === 'rest') sounds.go();
+    else if (step.type === 'rest' || step.type === 'lead') sounds.go();
     else sounds.tick();
   }
   if (app.settings.vibration) vibrate(step.type === 'rest' ? [120, 80, 120, 80, 240] : [220]);

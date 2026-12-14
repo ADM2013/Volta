@@ -1,6 +1,6 @@
 // Service worker do Volta: guarda todos os arquivos do app para uso offline.
 // Ao publicar uma nova versão, altere VERSION (o script scripts/stamp-sw.mjs faz isso automaticamente).
-const VERSION = 'volta-11d0788a06';
+const VERSION = 'volta-b52878aa77';
 const ASSETS = [
   './',
   './fonts/archivo-var.woff2',

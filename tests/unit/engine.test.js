@@ -2,7 +2,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createSession, tick, pause, resume, skip, back, completeReps, finish, addTime,
-  remainingMs, currentStep, activeMs, restore, isValidSession, historyEntry, MAX_AWAY_MS,
+  remainingMs, currentStep, activeMs, restore, isValidSession, historyEntry, MAX_AWAY_MS, withLead, LEAD_SECONDS,
 } from '../../public/src/core/engine.js';
 
 const T0 = 1_700_000_000_000;
@@ -173,5 +173,37 @@ describe('recuperação após fechar o app', () => {
 
   test('não cria sessão sem etapas', () => {
     assert.throws(() => createSession({ steps: [] }, T0));
+  });
+});
+
+describe('contagem inicial', () => {
+  test('3 segundos antes do primeiro exercício e depois segue sozinho', () => {
+    const led = withLead(steps);
+    assert.equal(LEAD_SECONDS, 3);
+    assert.equal(led.length, steps.length + 1);
+    assert.equal(led[0].type, 'lead');
+    assert.equal(withLead(led), led, 'não duplica a contagem');
+    let s = createSession({ steps: led }, T0);
+    assert.equal(remainingMs(s, T0), 3000);
+    const r = tick(s, T0 + S(3));
+    assert.equal(currentStep(r.session).name, 'Prancha');
+    assert.equal(r.events[0].step.type, 'lead');
+    assert.equal(remainingMs(r.session, T0 + S(3)), 30_000, 'o exercício começa inteiro depois da contagem');
+  });
+
+  test('"voltar" no primeiro exercício recomeça o exercício, sem voltar à contagem', () => {
+    let s = createSession({ steps: withLead(steps) }, T0);
+    s = tick(s, T0 + S(3)).session;
+    s = back(s, T0 + S(10));
+    assert.equal(currentStep(s).name, 'Prancha');
+    assert.equal(remainingMs(s, T0 + S(10)), 30_000);
+  });
+
+  test('a contagem não conta como exercício no histórico', () => {
+    let s = createSession({ steps: withLead(steps) }, T0);
+    s = tick(s, T0 + S(3 + 30)).session;
+    const h = historyEntry(finish(s, T0 + S(40)), T0 + S(40));
+    assert.equal(h.workDone, 1);
+    assert.equal(h.workSteps, steps.filter((x) => x.type === 'work').length);
   });
 });

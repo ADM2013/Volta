@@ -19,9 +19,6 @@ let keyHandler = null;
 let flashTimer = null;
 let demo = null;
 let demoKey = '';
-let demoUserPaused = false;
-
-const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export function render(app) {
   lastKey = '';
@@ -45,7 +42,6 @@ export function render(app) {
         <p id="r-side" class="run-side"></p>
         <figure id="r-demo" class="demo" hidden>
           <div class="demo-art" id="r-demo-art"></div>
-          <button class="demo-toggle" id="r-demo-toggle" data-action="demoToggle" aria-label="Pausar demonstração">${icon('pause', 18)}</button>
           <figcaption id="r-demo-cue" class="demo-cue"></figcaption>
         </figure>
         <div class="dial">
@@ -148,6 +144,11 @@ export function update(app, now, force = false) {
       set('r-name', step.name);
       set('r-side', step.side || (step.perSide && step.mode === 'reps' ? 'Cada lado' : ''));
       set('r-notes', step.notes || '');
+    } else if (step.type === 'lead') {
+      set('r-kicker', '');
+      set('r-name', 'Prepare-se');
+      set('r-side', '');
+      set('r-notes', '');
     } else if (step.type === 'rest') {
       const kick = step.restKind === 'round' ? `Volta ${step.round} de ${step.rounds} concluída` : step.restKind === 'block' ? `${step.blockName} concluído` : step.restKind === 'set' ? 'Série concluída' : '';
       set('r-kicker', kick);
@@ -180,17 +181,18 @@ export function update(app, now, force = false) {
     toggle.innerHTML = icon(paused ? 'play' : 'pause', 34).__html;
     toggle.setAttribute('aria-label', paused ? 'Continuar' : 'Pausar');
     toggle.title = paused ? 'Continuar' : 'Pausar';
-    set('r-skip-label', step.type === 'rest' ? 'Pular descanso' : 'Pular');
-    document.getElementById('r-skip').setAttribute('aria-label', step.type === 'rest' ? 'Pular descanso' : 'Pular etapa');
-    document.getElementById('r-back').disabled = s.index === 0;
+    const skipText = step.type === 'rest' ? 'Pular descanso' : step.type === 'lead' ? 'Começar já' : 'Pular';
+    set('r-skip-label', skipText);
+    document.getElementById('r-skip').setAttribute('aria-label', step.type === 'rest' ? 'Pular descanso' : step.type === 'lead' ? 'Começar agora' : 'Pular etapa');
+    document.getElementById('r-back').disabled = !s.steps.slice(0, s.index).some((x) => x.type === 'work');
     const repsWork = step.type === 'work' && step.mode === 'reps';
     document.getElementById('r-done').hidden = !repsWork;
     document.getElementById('r-add').hidden = step.type !== 'rest';
 
-    syncDemo(app, step, el);
+    syncDemo(app, step, el, nextWork);
 
     // Anúncio para leitores de tela
-    const sr = step.type === 'work' ? `${step.name}. ${step.label}${step.side ? `. ${step.side}` : ''}` : step.type === 'rest' ? `Hora de descansar. ${formatDuration(step.duration)}. A seguir: ${nextWork?.name || 'fim do treino'}` : 'Troque de lado';
+    const sr = step.type === 'lead' ? `O treino começa em ${step.duration} segundos. Primeiro: ${nextWork?.name || ''}` : step.type === 'work' ? `${step.name}. ${step.label}${step.side ? `. ${step.side}` : ''}` : step.type === 'rest' ? `Hora de descansar. ${formatDuration(step.duration)}. A seguir: ${nextWork?.name || 'fim do treino'}` : 'Troque de lado';
     set('r-sr', paused ? `Pausado. ${sr}` : sr);
   }
 
@@ -198,14 +200,14 @@ export function update(app, now, force = false) {
   const arc = document.getElementById('r-arc');
   if (step.mode === 'time' && step.duration) {
     const rem = remainingMs(s, now);
-    const t = formatClock(rem);
+    const t = step.type === 'lead' ? String(Math.max(1, Math.ceil(rem / 1000))) : formatClock(rem);
     if (t !== lastTime) {
       lastTime = t;
       set('r-time', t);
-      set('r-unit', s.status === 'paused' ? 'Pausado' : step.type === 'rest' ? 'para voltar' : 'restantes');
+      set('r-unit', s.status === 'paused' ? 'Pausado' : step.type === 'rest' ? 'para voltar' : step.type === 'lead' ? 'para começar' : 'restantes');
     }
     arc.style.strokeDashoffset = String((C * stepProgress(s, now)).toFixed(2));
-    const final = step.type === 'work' && s.status === 'running' && rem > 0 && rem <= 3000 ? String(Math.ceil(rem / 1000)) : '';
+    const final = (step.type === 'work' || step.type === 'lead') && s.status === 'running' && rem > 0 && rem <= 3000 ? String(Math.ceil(rem / 1000)) : '';
     if ((el.dataset.final || '') !== final) {
       if (final) el.dataset.final = final;
       else delete el.dataset.final;
@@ -230,27 +232,24 @@ function clearDemo() {
   demoKey = '';
 }
 
-function setDemoToggle(paused) {
-  const btn = document.getElementById('r-demo-toggle');
-  if (!btn) return;
-  btn.innerHTML = icon(paused ? 'play' : 'pause', 18).__html;
-  btn.setAttribute('aria-label', paused ? 'Ver o movimento' : 'Pausar demonstração');
-  btn.title = btn.getAttribute('aria-label');
-}
-
-/** Mostra (ou esconde) a animação da execução correta do exercício atual. */
-function syncDemo(app, step, runEl) {
+/**
+ * Mostra (ou esconde) a animação da execução correta do exercício atual.
+ * Roda sozinha: a pessoa está se exercitando e não deve precisar tocar na tela. Só para quando o treino é pausado.
+ * Na contagem inicial, mostra o primeiro exercício.
+ */
+function syncDemo(app, step, runEl, nextWork) {
   const wrap = document.getElementById('r-demo');
   if (!wrap) return;
-  const move = step.type === 'work' && app.settings.demos !== false ? findMove(step.name) : null;
+  const target = step.type === 'work' ? step : step.type === 'lead' ? nextWork : null;
+  const move = target && app.settings.demos !== false ? findMove(target.name) : null;
+  step = target || step;
   const mirror = !!move && step.side === 'Segundo lado';
   const key = move ? `${move.id}${mirror ? ':m' : ''}` : '';
   if (key !== demoKey) {
     clearDemo();
     demoKey = key;
     if (move) {
-      demoUserPaused = reducedMotion();
-      demo = createDemo(move, { mirror, label: step.name, reduced: demoUserPaused });
+      demo = createDemo(move, { mirror, label: step.name });
       document.getElementById('r-demo-art').replaceChildren(demo.svg);
       document.getElementById('r-demo-cue').textContent = move.cue;
       wrap.dataset.move = move.id;
@@ -259,11 +258,7 @@ function syncDemo(app, step, runEl) {
   wrap.hidden = !demo;
   if (demo) runEl.dataset.demo = '';
   else delete runEl.dataset.demo;
-  if (demo) {
-    const paused = demoUserPaused || app.session?.status === 'paused';
-    demo.setPaused(paused);
-    setDemoToggle(demoUserPaused);
-  }
+  if (demo) demo.setPaused(app.session?.status === 'paused');
 }
 
 /** Mensagem curta de conclusão ("Exercício concluído"). */
@@ -279,12 +274,6 @@ export function flash(message) {
 }
 
 export const actions = {
-  demoToggle(app) {
-    if (!demo) return;
-    demoUserPaused = !demoUserPaused;
-    demo.setPaused(demoUserPaused || app.session?.status === 'paused');
-    setDemoToggle(demoUserPaused);
-  },
   toggle(app) {
     unlockAudio();
     app.act(togglePause);

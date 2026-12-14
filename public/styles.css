@@ -448,6 +448,9 @@ dialog.confirm .sheet-actions { justify-content: flex-end; }
 @keyframes breathe { 50% { opacity: .8; } }
 .run-notes { max-width: 30em; color: var(--muted); font-size: 14.5px; min-height: 0; }
 
+/* Contagem inicial: número grande, sem minutos */
+.run[data-phase='lead'] .time { font-size: calc(var(--dial) * .52); font-stretch: 80%; }
+
 /* Contagem final (3, 2, 1) de exercícios cronometrados */
 .run[data-final] .time { color: var(--phase-ink); }
 .run[data-final='3'] .time, .run[data-final='1'] .time { animation: count-a .9s var(--ease); }
@@ -479,12 +482,6 @@ dialog.confirm .sheet-actions { justify-content: flex-end; }
 .fig-rope { fill: none; stroke: var(--phase); stroke-width: 1.4; }
 .fig-ring { fill: var(--phase); opacity: .16; }
 .demo-cue { margin: 0 8px; color: var(--muted); font-size: 13px; line-height: 1.35; text-wrap: balance; }
-.demo-toggle {
-  position: absolute; top: 4px; right: 4px;
-  width: 44px; height: 44px; display: grid; place-items: center;
-  border: 0; border-radius: 12px; background: transparent; color: var(--muted);
-}
-.demo-toggle .icon { width: 18px; height: 18px; }
 .run[data-demo] .dial { --dial: min(56vw, 23dvh, 280px); margin: 8px auto 2px; }
 .run[data-demo] .stage { padding-top: 8px; }
 .run[data-demo] .run-name { font-size: clamp(24px, 6.4vw, 34px); }
@@ -536,6 +533,7 @@ dialog.confirm .sheet-actions { justify-content: flex-end; }
 .flash.show { transform: translate(-50%, 0); opacity: 1; }
 
 @media (max-height: 800px) {
+  .run[data-phase='rest'] .dial { --dial: min(64vw, 28dvh, 300px); }
   .run[data-demo] .dial { --dial: min(50vw, 21dvh, 240px); }
   .run[data-demo] .fig { height: 15dvh; }
   .run[data-demo] .run-name { font-size: clamp(22px, 6vw, 30px); }
@@ -545,6 +543,8 @@ dialog.confirm .sheet-actions { justify-content: flex-end; }
 
 @media (max-height: 640px) {
   .dial { --dial: min(70vw, 38dvh, 320px); }
+  .run[data-phase='rest'] .dial { --dial: min(56vw, 25dvh, 240px); }
+  .run[data-phase='rest'] .run-next { padding: 10px 12px; }
   .stage { padding-top: 6px; }
   .run-side:empty { min-height: 0; }
   .run[data-demo] .dial { --dial: min(50vw, 22dvh, 240px); margin: 6px auto 2px; }

@@ -7,6 +7,16 @@ export const SESSION_VERSION = 1;
 /** Se o app ficou fechado por mais tempo que isso, a sessão volta pausada no ponto em que parou. */
 export const MAX_AWAY_MS = 15 * 60 * 1000;
 
+/** Contagem antes do primeiro exercício. */
+export const LEAD_SECONDS = 3;
+
+/** Acrescenta a etapa de preparação ("O treino começa em 3, 2, 1") antes da primeira etapa. */
+export function withLead(steps, seconds = LEAD_SECONDS) {
+  if (!Array.isArray(steps) || !steps.length || steps[0]?.type === 'lead' || !(seconds > 0)) return steps;
+  const first = steps.find((st) => st.type === 'work');
+  return [{ type: 'lead', mode: 'time', name: 'Prepare-se', duration: seconds, blockName: first?.blockName || '', label: '' }, ...steps];
+}
+
 export function createSession({ steps, workoutId = null, title = '', meta = {} }, now) {
   if (!Array.isArray(steps) || !steps.length) throw new Error('Treino sem etapas');
   return {
@@ -146,6 +156,8 @@ export function back(s, now) {
   let i = session.index - 1;
   while (i > 0 && session.steps[i].type !== 'work') i -= 1;
   if (i < 0) i = 0;
+  // Nunca volta para a contagem inicial: no primeiro exercício, "voltar" recomeça o próprio exercício.
+  if (session.steps[i].type !== 'work' && session.steps[session.index]?.type === 'work') i = session.index;
   return goTo(session, i, now);
 }
 

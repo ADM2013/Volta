@@ -43,6 +43,13 @@ async function interpret(page, text) {
 
 const timeText = (page) => page.locator('#r-time').textContent();
 
+/** Começa o treino. Por padrão pula a contagem inicial de 3 s (testada à parte). */
+async function begin(page, { lead = false } = {}) {
+  await page.click('[data-action="start"]');
+  await page.waitForSelector('.run');
+  if (!lead && (await page.locator('#run').getAttribute('data-phase')) === 'lead') await page.click('#r-skip');
+}
+
 describe('interpretação na interface', () => {
   test('treino de exemplo: tabelas Markdown, blocos, avisos e agenda', async () => {
     const { ctx, page } = await newPage();
@@ -133,13 +140,12 @@ describe('execução do treino', () => {
   test('contagem regressiva, conclusão, descanso automático e avanço', async () => {
     const { ctx, page } = await newPage({ clock: true });
     await interpret(page, SIMPLE);
-    await page.click('[data-action="start"]');
-    await page.waitForSelector('.run');
+    await begin(page);
     assert.equal(await page.locator('#r-name').textContent(), 'Prancha');
     assert.equal(await timeText(page), '00:30');
-    await page.clock.runFor(10_000);
+    await page.clock.runFor(10_300);
     assert.equal(await timeText(page), '00:20');
-    await page.clock.runFor(20_500);
+    await page.clock.runFor(20_300);
     assert.equal(await page.locator('#r-name').textContent(), 'Hora de descansar');
     assert.equal(await page.locator('#run').getAttribute('data-phase'), 'rest');
     assert.match(await page.locator('#flash').textContent(), /Exercício concluído/);
@@ -157,8 +163,7 @@ describe('execução do treino', () => {
   test('repetições não têm duração inventada: espera o toque em "Concluir exercício"', async () => {
     const { ctx, page } = await newPage({ clock: true });
     await interpret(page, 'Agachamento — 15\nPrancha — 20 s');
-    await page.click('[data-action="start"]');
-    await page.waitForSelector('.run');
+    await begin(page);
     await page.clock.runFor(10 * 60_000);
     assert.equal(await page.locator('#r-name').textContent(), 'Agachamento');
     assert.equal(await page.locator('#r-done').isVisible(), true);
@@ -171,8 +176,7 @@ describe('execução do treino', () => {
   test('pausa e retomada', async () => {
     const { ctx, page } = await newPage({ clock: true });
     await interpret(page, SIMPLE);
-    await page.click('[data-action="start"]');
-    await page.waitForSelector('.run');
+    await begin(page);
     await page.clock.runFor(5_000);
     await page.click('#r-toggle');
     assert.equal(await page.locator('#run').getAttribute('data-status'), 'paused');
@@ -188,8 +192,7 @@ describe('execução do treino', () => {
   test('pular, pular descanso, voltar e +15 s', async () => {
     const { ctx, page } = await newPage({ clock: true });
     await interpret(page, SIMPLE);
-    await page.click('[data-action="start"]');
-    await page.waitForSelector('.run');
+    await begin(page);
     await page.click('#r-skip');
     assert.equal(await page.locator('#r-skip-label').textContent(), 'Pular descanso');
     await page.click('#r-add');
@@ -213,8 +216,7 @@ describe('execução do treino', () => {
       window.__activeIntervals = () => active.size;
     });
     await interpret(page, SIMPLE);
-    await page.click('[data-action="start"]');
-    await page.waitForSelector('.run');
+    await begin(page);
     for (let i = 0; i < 21; i += 1) await page.click('#r-toggle'); // termina pausado
     await page.click('#r-toggle'); // retoma
     assert.equal(await page.evaluate(() => window.__activeIntervals()), 1);
@@ -226,8 +228,7 @@ describe('execução do treino', () => {
   test('encerrar grava no histórico, e o histórico mostra calendário e frequência', async () => {
     const { ctx, page } = await newPage({ clock: true });
     await interpret(page, SIMPLE);
-    await page.click('[data-action="start"]');
-    await page.waitForSelector('.run');
+    await begin(page);
     await page.clock.runFor(31_000);
     await page.click('[data-action="end"]');
     await page.click('dialog.confirm button[value="ok"]');
@@ -244,8 +245,7 @@ describe('execução do treino', () => {
   test('treino completo até o fim', async () => {
     const { ctx, page } = await newPage({ clock: true });
     await interpret(page, 'Prancha — 10 s\nAgachamento — 5');
-    await page.click('[data-action="start"]');
-    await page.waitForSelector('.run');
+    await begin(page);
     await page.clock.runFor(10_500 + 30_500);
     await page.click('#r-done');
     await page.waitForSelector('.done');
@@ -266,8 +266,8 @@ describe('sons e demonstrações', () => {
       };
     });
     await interpret(page, 'Prancha — 10 segundos\nAgachamento — 10 segundos');
-    await page.click('[data-action="start"]');
-    await page.waitForSelector('.run');
+    await begin(page);
+    await page.evaluate(() => (window.__tones.length = 0)); // ignora o "3" da contagem inicial, já pulada
     const countdown = () => page.evaluate(() => window.__tones.filter((t) => t.type === 'triangle').map((t) => t.f));
     await page.clock.runFor(6_000);
     assert.deepEqual(await countdown(), []);
@@ -286,11 +286,50 @@ describe('sons e demonstrações', () => {
     await ctx.close();
   });
 
+  test('contagem de 3 segundos antes do primeiro exercício', async () => {
+    const { ctx, page } = await newPage({ clock: true });
+    await page.addInitScript(() => {
+      window.__tones = [];
+      const start = OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start = function (...args) {
+        window.__tones.push({ f: Math.round(this.frequency.value), type: this.type });
+        return start.apply(this, args);
+      };
+    });
+    await interpret(page, 'Agachamento — 30 segundos\nFlexão — 10');
+    await begin(page, { lead: true });
+    assert.equal(await page.locator('#run').getAttribute('data-phase'), 'lead');
+    assert.equal(await page.locator('#r-name').textContent(), 'Prepare-se');
+    assert.equal(await page.locator('#r-unit').textContent(), 'para começar');
+    assert.equal(await timeText(page), '3');
+    assert.equal(await page.locator('#r-next').textContent(), 'Agachamento');
+    assert.equal(await page.locator('#r-skip-label').textContent(), 'Começar já');
+    assert.equal(await page.locator('#r-back').isDisabled(), true);
+    // já mostra o primeiro exercício se mexendo
+    assert.equal(await page.locator('#r-demo').getAttribute('data-move'), 'agachamento');
+    await page.clock.runFor(1_100);
+    assert.equal(await timeText(page), '2');
+    await page.clock.runFor(1_000);
+    assert.equal(await timeText(page), '1');
+    await page.clock.runFor(1_000);
+    assert.equal(await page.locator('#r-name').textContent(), 'Agachamento');
+    assert.equal(await timeText(page), '00:30');
+    const tones = await page.evaluate(() => window.__tones.filter((t) => t.type === 'triangle').map((t) => t.f));
+    assert.deepEqual(tones, [740, 880, 1046]);
+    // "voltar" no primeiro exercício não retorna à contagem
+    assert.equal(await page.locator('#r-back').isDisabled(), true);
+    // a contagem não entra no histórico como exercício
+    await page.click('[data-action="end"]');
+    await page.click('dialog.confirm button[value="ok"]');
+    await page.waitForSelector('.done');
+    assert.deepEqual(page.errors, []);
+    await ctx.close();
+  });
+
   test('cada exercício reconhecido mostra a sua animação; desconhecido não mostra nada', async () => {
     const { ctx, page } = await newPage();
     await interpret(page, 'Prancha lateral — 20 segundos por lado\nSupino reto — 12 repetições');
-    await page.click('[data-action="start"]');
-    await page.waitForSelector('.run');
+    await begin(page);
     const demo = page.locator('#r-demo');
     assert.equal(await demo.isVisible(), true);
     assert.equal(await demo.getAttribute('data-move'), 'prancha-lateral');
@@ -302,13 +341,16 @@ describe('sons e demonstrações', () => {
     const p1 = await limb.getAttribute('points');
     await page.waitForTimeout(400);
     assert.notEqual(await limb.getAttribute('points'), p1);
-    // pausar a demonstração
-    await page.click('#r-demo-toggle');
-    assert.equal(await page.locator('#r-demo-toggle').getAttribute('aria-label'), 'Ver o movimento');
+    // roda sozinha, sem botão para tocar; só para quando o treino é pausado
+    assert.equal(await page.locator('#r-demo button').count(), 0);
+    await page.click('#r-toggle');
     const p2 = await limb.getAttribute('points');
     await page.waitForTimeout(300);
     assert.equal(await limb.getAttribute('points'), p2);
-    await page.click('#r-demo-toggle');
+    await page.click('#r-toggle');
+    const p3 = await limb.getAttribute('points');
+    await page.waitForTimeout(300);
+    assert.notEqual(await limb.getAttribute('points'), p3);
     // troca de lado: sem animação; segundo lado: espelhada
     await page.click('#r-skip');
     assert.equal(await page.locator('#r-name').textContent(), 'Troque de lado');
@@ -330,8 +372,7 @@ describe('sons e demonstrações', () => {
     await page.goto(URL_ + '#/settings');
     await page.click('input[name="demos"]');
     await interpret(page, 'Agachamento — 30 segundos');
-    await page.click('[data-action="start"]');
-    await page.waitForSelector('.run');
+    await begin(page);
     assert.equal(await page.locator('#r-demo').isHidden(), true);
     await ctx.close();
   });
@@ -341,8 +382,7 @@ describe('confiabilidade', () => {
   test('recupera o cronômetro depois de fechar o app', async () => {
     const { ctx, page } = await newPage();
     await interpret(page, SIMPLE);
-    await page.click('[data-action="start"]');
-    await page.waitForSelector('.run');
+    await begin(page);
     await page.waitForTimeout(2200);
     await page.close();
     await new Promise((r) => setTimeout(r, 1500));
@@ -358,8 +398,7 @@ describe('confiabilidade', () => {
   test('ausência longa volta pausada no ponto em que parou', async () => {
     const { ctx, page } = await newPage();
     await interpret(page, SIMPLE);
-    await page.click('[data-action="start"]');
-    await page.waitForSelector('.run');
+    await begin(page);
     await page.evaluate(() => {
       const key = 'volta:v1:session';
       const s = JSON.parse(localStorage.getItem(key));
@@ -385,8 +424,7 @@ describe('confiabilidade', () => {
   test('outra aba assume o treino e esta para de contar', async () => {
     const { ctx, page } = await newPage();
     await interpret(page, SIMPLE);
-    await page.click('[data-action="start"]');
-    await page.waitForSelector('.run');
+    await begin(page);
     const page2 = await ctx.newPage();
     await page2.goto(URL_);
     await page2.waitForSelector('.run');
@@ -409,8 +447,7 @@ describe('PWA', () => {
     await page.fill('#workout-text', SIMPLE);
     await page.click('button[type="submit"]');
     await page.waitForSelector('.review');
-    await page.click('[data-action="start"]');
-    await page.waitForSelector('.run');
+    await begin(page);
     const fontOk = await page.evaluate(async () => { await document.fonts.ready; return document.fonts.check('16px Archivo'); });
     assert.equal(fontOk, true);
     assert.deepEqual(page.errors, []);
